@@ -3,6 +3,7 @@ import MainLayout from './components/layout/MainLayout'
 import { PATHS } from './routes/paths'
 import AuthLayout from "./components/layout/AuthLayout.tsx";
 import LoginPage from './pages/auth/LoginPage'
+import { AuthProvider } from './auth/AuthProvider'
 
 const Placeholder = ({ title }: { title: string }) => (
     <h1 className="text-2xl font-bold">{title}</h1>
@@ -10,6 +11,7 @@ const Placeholder = ({ title }: { title: string }) => (
 
 export default function App() {
   return (
+    <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route element={<AuthLayout />}>
@@ -32,5 +34,6 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
+    </AuthProvider>  
   )
 }
