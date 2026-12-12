@@ -11,6 +11,7 @@ export const PATHS = {
     users: '/users',
     permissions: '/permissions',
     activityLog: '/activity-log',
+    forbidden: '/forbidden',
 } as const
 export const toInvoiceDetails = (id: number | string) => `/invoices/${id}`
 export const toCategoryProducts = (id: number | string) => `/inventory/categories/${id}`
