@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { navSections } from './navItems'
+import UserCard from './UserCard'
 
 type Props = { open: boolean; onClose: () => void }
 
@@ -58,6 +59,9 @@ export default function Sidebar({ open, onClose }: Props) {
                         </div>
                     ))}
                 </nav>
+                <div className="border-t border-gray-200 p-3">
+    <UserCard />
+</div>
             </aside>
         </>
     )
