@@ -2,11 +2,12 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { authApi } from "../../api/authApi";
-import { tokenStorage } from "../../api/tokenStorage";
+import { useAuth } from "../../auth/useAuth";
 import { PATHS } from "../../routes/paths";
 
 export default function LoginPage() {
     const navigate = useNavigate();
+    const { startSession, logout } = useAuth();
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [errors, setErrors] = useState<string[]>([]);
@@ -23,12 +24,17 @@ export default function LoginPage() {
 
         setSubmitting(true);
         setErrors([]);
-        tokenStorage.clear();
+        logout();
 
         try {
             const result = await authApi.login({ username: username.trim(), password });
-            tokenStorage.set(result.token);
-            navigate(PATHS.cashier, { replace: true });
+            const ok = await startSession(result.token);
+            if (ok) {
+                navigate(PATHS.cashier, { replace: true });
+            } else {
+                setErrors(["Could not load your account. Please try again."]);
+                setPassword("");
+            }
         } catch (error) {
             if (error instanceof ApiError) {
                 const details = error.data?.errors ?? [];
