@@ -1,4 +1,5 @@
 import { Outlet } from "react-router-dom";
+import { checkPermissions } from "../auth/checkPermissions";
 import { useAuth } from "../auth/useAuth";
 import ForbiddenPage from "../pages/errors/ForbiddenPage";
 
@@ -11,9 +12,5 @@ type RequirePermissionProps = {
 
 export default function RequirePermission({ anyOf, allOf }: RequirePermissionProps) {
     const { hasPermission } = useAuth();
-
-    const passesAny = !anyOf || anyOf.length === 0 || anyOf.some((code) => hasPermission(code));
-    const passesAll = !allOf || allOf.every((code) => hasPermission(code));
-
-    return passesAny && passesAll ? <Outlet /> : <ForbiddenPage />;
+    return checkPermissions(hasPermission, anyOf, allOf) ? <Outlet /> : <ForbiddenPage />;
 }
