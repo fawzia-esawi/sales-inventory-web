@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import MainLayout from './components/layout/MainLayout'
 import { PATHS } from './routes/paths'
 import AuthLayout from "./components/layout/AuthLayout.tsx";
+import LoginPage from './pages/auth/LoginPage'
 
 const Placeholder = ({ title }: { title: string }) => (
     <h1 className="text-2xl font-bold">{title}</h1>
@@ -12,7 +13,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<AuthLayout />}>
-            <Route path={PATHS.login} element={<Placeholder title="Login" />} />
+            <Route path={PATHS.login} element={<LoginPage />} />
           </Route>
           <Route element={<MainLayout />}>
             <Route index element={<Navigate to={PATHS.cashier} replace />} />
