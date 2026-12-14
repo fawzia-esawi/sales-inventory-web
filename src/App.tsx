@@ -9,7 +9,7 @@ import HomeRedirect from './routes/HomeRedirect'
 import RequireAuth from './routes/RequireAuth'
 import RequirePermission from './routes/RequirePermission'
 import { PATHS } from './routes/paths'
-import { PERMISSIONS } from './routes/permissions'
+import { ROUTE_ACCESS } from './routes/routeAccess'
 
 const Placeholder = ({ title }: { title: string }) => (
     <div>
@@ -34,53 +34,41 @@ export default function App() {
                             <Route index element={<HomeRedirect />} />
                             <Route path={PATHS.forbidden} element={<ForbiddenPage />} />
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.cashierAccess]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.cashier} />}>
                                 <Route path={PATHS.cashier} element={<Placeholder title="Cashier" />} />
                             </Route>
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.shiftManageOwn]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.shift} />}>
                                 <Route path={PATHS.shift} element={<Placeholder title="Current Shift" />} />
                             </Route>
 
-                            <Route
-                                element={
-                                    <RequirePermission
-                                        anyOf={[PERMISSIONS.invoiceViewOwn, PERMISSIONS.invoiceViewAll]}
-                                    />
-                                }
-                            >
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.invoices} />}>
                                 <Route path={PATHS.invoices} element={<Placeholder title="Invoices" />} />
                                 <Route path={PATHS.invoiceDetails} element={<Placeholder title="Invoice Details" />} />
                             </Route>
 
-                            <Route
-                                element={
-                                    <RequirePermission
-                                        allOf={[PERMISSIONS.inventoryAccess, PERMISSIONS.lowStockAlertView]}
-                                    />
-                                }
-                            >
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.inventory} />}>
                                 <Route path={PATHS.inventory} element={<Placeholder title="Stock & Alerts" />} />
                             </Route>
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.inventoryAccess]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.categories} />}>
                                 <Route path={PATHS.categories} element={<Placeholder title="Categories & Products" />} />
                                 <Route path={PATHS.categoryProducts} element={<Placeholder title="Category Products" />} />
                             </Route>
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.shiftViewAll]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.shiftsLog} />}>
                                 <Route path={PATHS.shiftsLog} element={<Placeholder title="Shifts Log" />} />
                             </Route>
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.userView]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.users} />}>
                                 <Route path={PATHS.users} element={<Placeholder title="Employees" />} />
                             </Route>
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.permissionManage]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.permissions} />}>
                                 <Route path={PATHS.permissions} element={<Placeholder title="Permissions" />} />
                             </Route>
 
-                            <Route element={<RequirePermission anyOf={[PERMISSIONS.activityLogView]} />}>
+                            <Route element={<RequirePermission {...ROUTE_ACCESS.activityLog} />}>
                                 <Route path={PATHS.activityLog} element={<Placeholder title="Activity Log" />} />
                             </Route>
 
