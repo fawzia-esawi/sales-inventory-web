@@ -1,0 +1,18 @@
+export type Product = {
+    id: number;
+    name: string;
+    categoryId: number;
+    price: number;
+    quantity: number;
+    threshold: number;
+    isActive: boolean;
+    createdAt: string;
+};
+
+export type CreateProductRequest = {
+    name: string;
+    categoryId: number;
+    price: number;
+    quantity: number;
+    threshold: number;
+};
