@@ -20,7 +20,7 @@ export default function Sidebar({ open, onClose }: Props) {
                 />
             )}
             <aside
-                className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-gray-200 bg-white transition-transform lg:static lg:z-auto lg:shrink-0 lg:translate-x-0 ${open ? 'translate-x-0' : 'max-lg:-translate-x-full'}`}
+                className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-gray-200/60 bg-white/75 backdrop-blur-xl transition-transform lg:static lg:z-auto lg:shrink-0 lg:translate-x-0 ${open ? 'translate-x-0' : 'max-lg:-translate-x-full'}`}
             >
                 <div className="flex items-center gap-3 px-5 py-5">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-md shadow-primary-600/30">

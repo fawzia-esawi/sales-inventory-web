@@ -4,8 +4,10 @@ import {
     AlertCircle,
     ArrowLeft,
     CheckCircle2,
+    Layers,
     LoaderCircle,
     Package,
+    Pencil,
     Plus,
     RefreshCw,
     Search,
@@ -15,9 +17,11 @@ import {
 import { ApiError } from "../../api/client";
 import { productsApi } from "../../api/productsApi";
 import Can from "../../auth/Can";
+import { useAuth } from "../../auth/useAuth";
 import Loading from "../../components/common/Loading";
 import StatusPanel from "../../components/common/StatusPanel";
 import { primaryButton, secondaryButton } from "../../components/common/buttonStyles";
+import { glassPanel } from "../../components/common/glassStyles";
 import ProductFormModal from "../../components/products/ProductFormModal";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { PATHS } from "../../routes/paths";
@@ -34,12 +38,15 @@ type LoadResult =
 function CategoryProducts({ categoryId }: { categoryId: number }) {
     const location = useLocation();
     const categoryName = (location.state as { categoryName?: string } | null)?.categoryName;
+    const { hasPermission } = useAuth();
+    const canEdit = hasPermission(PERMISSIONS.productEdit);
 
     const [search, setSearch] = useState("");
     const [includeInactive, setIncludeInactive] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
     const [result, setResult] = useState<LoadResult | null>(null);
     const [formOpen, setFormOpen] = useState(false);
+    const [editing, setEditing] = useState<Product | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [highlightId, setHighlightId] = useState<number | null>(null);
 
@@ -68,7 +75,6 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
         };
     }, [categoryId, appliedSearch, includeInactive, fetchKey]);
 
-    // The answer for the current filters, if it has arrived. Older results stay on screen meanwhile.
     const current = result !== null && result.key === fetchKey ? result : null;
     const lastProducts = result?.products ?? null;
     const error = current?.error ?? null;
@@ -77,11 +83,24 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
     const showLoading = isFetching && lastProducts === null;
     const hasSearch = appliedSearch !== "";
 
-    const handleCreated = (product: Product) => {
+    const closeForm = () => {
         setFormOpen(false);
-        setSearch("");
+        setEditing(null);
+    };
+
+    const handleSaved = (product: Product, mode: "created" | "updated") => {
+        closeForm();
         setHighlightId(product.id);
-        setNotice(`${product.name} was added to this category.`);
+
+        if (mode === "created") {
+            setSearch("");
+            setNotice(`${product.name} was added to this category.`);
+        } else if (product.categoryId !== categoryId) {
+            setNotice(`${product.name} was moved to another category.`);
+        } else {
+            setNotice(`${product.name} was updated.`);
+        }
+
         setReloadKey((key) => key + 1);
         window.setTimeout(() => setHighlightId(null), 4000);
     };
@@ -116,7 +135,7 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
 
     return (
         <div className="space-y-6">
-            <div>
+            <div className={`rounded-3xl p-6 ${glassPanel}`}>
                 <Link
                     to={PATHS.categories}
                     className="inline-flex items-center gap-1.5 text-sm text-gray-500 transition-colors hover:text-gray-900"
@@ -125,18 +144,23 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                     Categories
                 </Link>
 
-                <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-                            {categoryName ?? `Category #${categoryId}`}
-                        </h1>
-                        <p className="mt-1 text-sm text-gray-500">
-                            {error || showLoading
-                                ? "Products of this category"
-                                : `${products.length} ${products.length === 1 ? "product" : "products"}${
-                                      hasSearch ? ` matching "${appliedSearch}"` : ""
-                                  }`}
-                        </p>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-600 to-primary-700 text-white shadow-lg shadow-primary-600/30">
+                            <Layers className="h-6 w-6" />
+                        </div>
+                        <div>
+                            <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+                                {categoryName ?? `Category #${categoryId}`}
+                            </h1>
+                            <p className="mt-0.5 text-sm text-gray-500">
+                                {error || showLoading
+                                    ? "Products of this category"
+                                    : `${products.length} ${products.length === 1 ? "product" : "products"}${
+                                          hasSearch ? ` matching "${appliedSearch}"` : ""
+                                      }`}
+                            </p>
+                        </div>
                     </div>
                     {!error && !showLoading && addButton}
                 </div>
@@ -145,14 +169,14 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
             {notice && (
                 <div
                     role="status"
-                    className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+                    className="flex items-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-700 backdrop-blur"
                 >
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     {notice}
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
+            <div className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl p-3 ${glassPanel}`}>
                 <div className="relative w-full sm:max-w-sm">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                     <input
@@ -162,7 +186,7 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                         placeholder="Search products by name"
                         aria-label="Search products"
                         maxLength={100}
-                        className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-10 text-sm text-gray-900 placeholder:text-gray-400 focus:border-primary-600 focus:outline-none focus:ring-4 focus:ring-primary-600/10 [&::-webkit-search-cancel-button]:hidden"
+                        className="w-full rounded-xl border border-gray-200/80 bg-white/70 py-2.5 pl-10 pr-10 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-primary-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary-600/10 [&::-webkit-search-cancel-button]:hidden"
                     />
                     {isFetching && !showLoading ? (
                         <LoaderCircle className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary-600" />
@@ -201,77 +225,129 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
             </div>
 
             {error ? (
-                <StatusPanel
-                    tone="danger"
-                    icon={AlertCircle}
-                    title="We couldn't load the products"
-                    message={error}
-                >
-                    <button type="button" className={secondaryButton} onClick={() => setReloadKey((key) => key + 1)}>
-                        <RefreshCw className="h-4 w-4" />
-                        Try again
-                    </button>
-                </StatusPanel>
+                <div className={`rounded-3xl ${glassPanel}`}>
+                    <StatusPanel
+                        tone="danger"
+                        icon={AlertCircle}
+                        title="We couldn't load the products"
+                        message={error}
+                    >
+                        <button type="button" className={secondaryButton} onClick={() => setReloadKey((key) => key + 1)}>
+                            <RefreshCw className="h-4 w-4" />
+                            Try again
+                        </button>
+                    </StatusPanel>
+                </div>
             ) : showLoading ? (
-                <Loading message="Loading products..." />
+                <div className={`rounded-3xl ${glassPanel}`}>
+                    <Loading message="Loading products..." />
+                </div>
             ) : products.length === 0 ? (
-                <StatusPanel icon={emptyState.icon} title={emptyState.title} message={emptyState.message}>
-                    {!hasSearch && addButton}
-                </StatusPanel>
+                <div className={`rounded-3xl ${glassPanel}`}>
+                    <StatusPanel icon={emptyState.icon} title={emptyState.title} message={emptyState.message}>
+                        {!hasSearch && addButton}
+                    </StatusPanel>
+                </div>
             ) : (
                 <div
-                    className={`overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-opacity ${
+                    className={`overflow-hidden rounded-3xl transition-opacity ${glassPanel} ${
                         isFetching ? "opacity-60" : ""
                     }`}
                 >
                     <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-100 text-sm">
-                            <thead className="bg-gray-50/70 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                        <table className="min-w-full divide-y divide-gray-200/50 text-sm">
+                            <thead className="bg-white/40 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                                 <tr>
-                                    <th className="px-5 py-3">Product</th>
-                                    <th className="px-5 py-3 text-right">Price</th>
-                                    <th className="px-5 py-3 text-right">Quantity</th>
-                                    <th className="px-5 py-3 text-right">Threshold</th>
-                                    <th className="px-5 py-3">Status</th>
+                                    <th className="px-5 py-3.5">Product</th>
+                                    <th className="px-5 py-3.5 text-right">Price</th>
+                                    <th className="px-5 py-3.5 text-right">Quantity</th>
+                                    <th className="px-5 py-3.5 text-right">Threshold</th>
+                                    <th className="px-5 py-3.5">Status</th>
+                                    {canEdit && <th className="px-5 py-3.5 text-right">Actions</th>}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {products.map((product) => (
-                                    <tr
-                                        key={product.id}
-                                        className={`transition-colors ${
-                                            product.id === highlightId ? "bg-primary-50" : "hover:bg-gray-50/60"
-                                        }`}
-                                    >
-                                        <td
-                                            className={`px-5 py-3.5 font-medium ${
-                                                product.isActive ? "text-gray-900" : "text-gray-500"
+                            <tbody className="divide-y divide-gray-200/50">
+                                {products.map((product) => {
+                                    const isLow = product.isActive && product.quantity < product.threshold;
+
+                                    return (
+                                        <tr
+                                            key={product.id}
+                                            className={`transition-colors ${
+                                                product.id === highlightId ? "bg-primary-50/80" : "hover:bg-white/60"
                                             }`}
                                         >
-                                            {product.name}
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">
-                                            {formatMoney(product.price)}
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">
-                                            {product.quantity}
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right tabular-nums text-gray-500">
-                                            {product.threshold}
-                                        </td>
-                                        <td className="px-5 py-3.5">
-                                            <span
-                                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                                                    product.isActive
-                                                        ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
-                                                        : "bg-gray-100 text-gray-600 ring-gray-500/20"
-                                                }`}
-                                            >
-                                                {product.isActive ? "Active" : "Inactive"}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
+                                            <td className="px-5 py-3.5">
+                                                <div className="flex items-center gap-3">
+                                                    <span
+                                                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                                                            product.isActive
+                                                                ? "bg-primary-50 text-primary-600"
+                                                                : "bg-gray-100 text-gray-400"
+                                                        }`}
+                                                    >
+                                                        <Package className="h-4 w-4" />
+                                                    </span>
+                                                    <span
+                                                        className={`font-medium ${
+                                                            product.isActive ? "text-gray-900" : "text-gray-500"
+                                                        }`}
+                                                    >
+                                                        {product.name}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">
+                                                {formatMoney(product.price)}
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right tabular-nums">
+                                                {isLow ? (
+                                                    <span
+                                                        title="Below the Threshold"
+                                                        className="inline-flex items-center gap-1.5 font-medium text-amber-600"
+                                                    >
+                                                        <AlertCircle className="h-3.5 w-3.5" />
+                                                        {product.quantity}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-gray-700">{product.quantity}</span>
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right tabular-nums text-gray-500">
+                                                {product.threshold}
+                                            </td>
+                                            <td className="px-5 py-3.5">
+                                                <span
+                                                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${
+                                                        product.isActive
+                                                            ? "bg-emerald-50/80 text-emerald-700 ring-emerald-600/20"
+                                                            : "bg-gray-100/80 text-gray-600 ring-gray-500/20"
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className={`h-1.5 w-1.5 rounded-full ${
+                                                            product.isActive ? "bg-emerald-500" : "bg-gray-400"
+                                                        }`}
+                                                    />
+                                                    {product.isActive ? "Active" : "Inactive"}
+                                                </span>
+                                            </td>
+                                            {canEdit && (
+                                                <td className="px-5 py-3.5 text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditing(product)}
+                                                        aria-label={`Edit ${product.name}`}
+                                                        title="Edit"
+                                                        className="rounded-xl p-2 text-gray-400 transition hover:bg-white hover:text-primary-600 hover:shadow-sm"
+                                                    >
+                                                        <Pencil className="h-4 w-4" />
+                                                    </button>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -279,10 +355,12 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
             )}
 
             <ProductFormModal
-                open={formOpen}
+                open={formOpen || editing !== null}
                 categoryId={categoryId}
-                onClose={() => setFormOpen(false)}
-                onCreated={handleCreated}
+                categoryName={categoryName}
+                product={editing}
+                onClose={closeForm}
+                onSaved={handleSaved}
             />
         </div>
     );
@@ -307,6 +385,5 @@ export default function CategoryProductsPage() {
         );
     }
 
-    // The key resets the page state when the user moves to another category.
     return <CategoryProducts key={categoryId} categoryId={categoryId} />;
 }

@@ -1,25 +1,46 @@
-import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { AlertCircle, LoaderCircle } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import {
+    AlertCircle,
+    Banknote,
+    BellRing,
+    Boxes,
+    Check,
+    ChevronDown,
+    Info,
+    Layers,
+    LoaderCircle,
+    Package,
+    Pencil,
+    type LucideIcon,
+} from "lucide-react";
 import { ApiError } from "../../api/client";
+import { categoryLookupApi } from "../../api/categoryLookupApi";
 import { productsApi } from "../../api/productsApi";
-import type { Product } from "../../types/product";
+import type { CategoryOption, Product } from "../../types/product";
 import Modal from "../common/Modal";
 import { primaryButton, secondaryButton } from "../common/buttonStyles";
+import { glassInput } from "../common/glassStyles";
 
-type FieldName = "name" | "price" | "quantity" | "threshold";
+type FieldName = "name" | "categoryId" | "price" | "quantity" | "threshold";
 type Values = Record<FieldName, string>;
 type FieldErrors = Partial<Record<FieldName, string>>;
 
-const inputClass =
-    "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-primary-600 focus:outline-none focus:ring-4 focus:ring-primary-600/10 disabled:bg-gray-50";
+type CategoriesState =
+    | { status: "loading" }
+    | { status: "ready"; options: CategoryOption[] }
+    | { status: "unavailable" };
 
 // Same rules as the API, so the user sees the problem before sending the request.
-function validate(values: Values): FieldErrors {
+function validate(values: Values, isEdit: boolean, needsCategory: boolean): FieldErrors {
     const errors: FieldErrors = {};
 
     const name = values.name.trim();
     if (name.length < 2) errors.name = "Name must be at least 2 characters.";
     else if (name.length > 150) errors.name = "Name must not exceed 150 characters.";
+
+    if (needsCategory && !/^[1-9]\d*$/.test(values.categoryId)) {
+        errors.categoryId = "Choose a category.";
+    }
 
     const price = values.price.trim();
     if (price === "" || !Number.isFinite(Number(price)) || Number(price) <= 0) {
@@ -28,7 +49,7 @@ function validate(values: Values): FieldErrors {
         errors.price = "Price can have at most 2 decimal places.";
     }
 
-    if (!/^\d+$/.test(values.quantity.trim())) {
+    if (!isEdit && !/^\d+$/.test(values.quantity.trim())) {
         errors.quantity = "Initial quantity must be a whole number, zero or more.";
     }
 
@@ -39,21 +60,40 @@ function validate(values: Values): FieldErrors {
     return errors;
 }
 
+// Makes sure the current category of the product is in the list, even if it was deactivated.
+function withCurrentCategory(
+    options: CategoryOption[],
+    currentId: number,
+    currentName?: string,
+): CategoryOption[] {
+    const list = options.some((option) => option.id === currentId)
+        ? options
+        : [...options, { id: currentId, name: currentName ?? `Category #${currentId}` }];
+
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 type FieldProps = {
     id: string;
     label: string;
+    icon: LucideIcon;
     hint?: string;
     error?: string;
+    trailing?: ReactNode;
     children: ReactNode;
 };
 
-function Field({ id, label, hint, error, children }: FieldProps) {
+function Field({ id, label, icon: Icon, hint, error, trailing, children }: FieldProps) {
     return (
         <div className="space-y-1.5">
             <label htmlFor={id} className="text-sm font-medium text-gray-700">
                 {label}
             </label>
-            {children}
+            <div className="relative">
+                <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                {children}
+                {trailing}
+            </div>
             {error ? (
                 <p className="text-xs text-red-600">{error}</p>
             ) : hint ? (
@@ -65,40 +105,82 @@ function Field({ id, label, hint, error, children }: FieldProps) {
 
 type ProductFormProps = {
     categoryId: number;
+    categoryName?: string;
+    product: Product | null;
     onClose: () => void;
-    onCreated: (product: Product) => void;
+    onSaved: (product: Product, mode: "created" | "updated") => void;
 };
 
-function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
-    const [values, setValues] = useState<Values>({ name: "", price: "", quantity: "0", threshold: "0" });
+function ProductForm({ categoryId, categoryName, product, onClose, onSaved }: ProductFormProps) {
+    const isEdit = product !== null;
+
+    const [values, setValues] = useState<Values>(() =>
+        product
+            ? {
+                  name: product.name,
+                  categoryId: String(product.categoryId),
+                  price: String(product.price),
+                  quantity: String(product.quantity),
+                  threshold: String(product.threshold),
+              }
+            : { name: "", categoryId: String(categoryId), price: "", quantity: "0", threshold: "0" },
+    );
+    const [categories, setCategories] = useState<CategoriesState>({ status: "loading" });
     const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
     const [serverErrors, setServerErrors] = useState<string[]>([]);
     const [submitting, setSubmitting] = useState(false);
 
-    const setField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement>) => {
+    useEffect(() => {
+        if (!isEdit) return;
+
+        let active = true;
+
+        categoryLookupApi
+            .listActive()
+            .then((options) => {
+                if (active) setCategories({ status: "ready", options });
+            })
+            .catch(() => {
+                if (active) setCategories({ status: "unavailable" });
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [isEdit]);
+
+    const setField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const value = event.target.value;
         setValues((previous) => ({ ...previous, [field]: value }));
     };
+
+    const needsCategory = isEdit && categories.status === "ready";
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (submitting) return;
 
-        const errors = validate(values);
+        const errors = validate(values, isEdit, needsCategory);
         setFieldErrors(errors);
         setServerErrors([]);
         if (Object.keys(errors).length > 0) return;
 
+        const payload = {
+            name: values.name.trim(),
+            categoryId: Number(values.categoryId),
+            price: Number(values.price),
+            threshold: Number(values.threshold),
+        };
+
         setSubmitting(true);
         try {
-            const product = await productsApi.create({
-                name: values.name.trim(),
-                categoryId,
-                price: Number(values.price),
-                quantity: Number(values.quantity),
-                threshold: Number(values.threshold),
-            });
-            onCreated(product);
+            if (product) {
+                const updated = await productsApi.update(product.id, payload);
+                onSaved(updated, "updated");
+            } else {
+                const created = await productsApi.create({ ...payload, quantity: Number(values.quantity) });
+                onSaved(created, "created");
+            }
         } catch (error) {
             if (error instanceof ApiError) {
                 const details = error.data?.errors ?? [];
@@ -111,12 +193,17 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
         }
     };
 
+    const categoryOptions =
+        product && categories.status === "ready"
+            ? withCurrentCategory(categories.options, product.categoryId, categoryName)
+            : [];
+
     return (
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             {serverErrors.length > 0 && (
                 <div
                     role="alert"
-                    className="flex gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                    className="flex gap-3 rounded-xl border border-red-200/80 bg-red-50/80 p-3 text-sm text-red-700 backdrop-blur"
                 >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <div className="space-y-1">
@@ -127,7 +214,7 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
                 </div>
             )}
 
-            <Field id="product-name" label="Product name" error={fieldErrors.name}>
+            <Field id="product-name" label="Product name" icon={Package} error={fieldErrors.name}>
                 <input
                     id="product-name"
                     type="text"
@@ -137,12 +224,56 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
                     onChange={setField("name")}
                     disabled={submitting}
                     aria-invalid={fieldErrors.name ? true : undefined}
-                    className={inputClass}
+                    className={glassInput}
                 />
             </Field>
 
-            <div className="grid gap-5 sm:grid-cols-3">
-                <Field id="product-price" label="Price" error={fieldErrors.price}>
+            {isEdit && categories.status === "ready" && (
+                <Field
+                    id="product-category"
+                    label="Category"
+                    icon={Layers}
+                    error={fieldErrors.categoryId}
+                    trailing={
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                    }
+                >
+                    <select
+                        id="product-category"
+                        value={values.categoryId}
+                        onChange={setField("categoryId")}
+                        disabled={submitting}
+                        aria-invalid={fieldErrors.categoryId ? true : undefined}
+                        className={`${glassInput} appearance-none pr-10`}
+                    >
+                        {categoryOptions.map((option) => (
+                            <option key={option.id} value={option.id}>
+                                {option.name}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+            )}
+
+            {isEdit && categories.status !== "ready" && (
+                <Field
+                    id="product-category-readonly"
+                    label="Category"
+                    icon={Layers}
+                    hint={categories.status === "loading" ? "Loading categories..." : "The category cannot be changed right now."}
+                >
+                    <input
+                        id="product-category-readonly"
+                        type="text"
+                        readOnly
+                        value={categoryName ?? `Category #${values.categoryId}`}
+                        className={`${glassInput} cursor-not-allowed text-gray-500`}
+                    />
+                </Field>
+            )}
+
+            <div className={`grid gap-5 ${isEdit ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+                <Field id="product-price" label="Price" icon={Banknote} error={fieldErrors.price}>
                     <input
                         id="product-price"
                         type="text"
@@ -152,26 +283,29 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
                         onChange={setField("price")}
                         disabled={submitting}
                         aria-invalid={fieldErrors.price ? true : undefined}
-                        className={inputClass}
+                        className={glassInput}
                     />
                 </Field>
 
-                <Field id="product-quantity" label="Initial quantity" error={fieldErrors.quantity}>
-                    <input
-                        id="product-quantity"
-                        type="text"
-                        inputMode="numeric"
-                        value={values.quantity}
-                        onChange={setField("quantity")}
-                        disabled={submitting}
-                        aria-invalid={fieldErrors.quantity ? true : undefined}
-                        className={inputClass}
-                    />
-                </Field>
+                {!isEdit && (
+                    <Field id="product-quantity" label="Initial quantity" icon={Boxes} error={fieldErrors.quantity}>
+                        <input
+                            id="product-quantity"
+                            type="text"
+                            inputMode="numeric"
+                            value={values.quantity}
+                            onChange={setField("quantity")}
+                            disabled={submitting}
+                            aria-invalid={fieldErrors.quantity ? true : undefined}
+                            className={glassInput}
+                        />
+                    </Field>
+                )}
 
                 <Field
                     id="product-threshold"
                     label="Threshold"
+                    icon={BellRing}
                     hint="Low-stock alert level"
                     error={fieldErrors.threshold}
                 >
@@ -183,10 +317,21 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
                         onChange={setField("threshold")}
                         disabled={submitting}
                         aria-invalid={fieldErrors.threshold ? true : undefined}
-                        className={inputClass}
+                        className={glassInput}
                     />
                 </Field>
             </div>
+
+            {product && (
+                <div className="flex items-start gap-3 rounded-xl border border-primary-600/10 bg-primary-50/60 p-3 text-sm text-gray-600 backdrop-blur">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
+                    <p>
+                        Current quantity is{" "}
+                        <span className="font-semibold text-gray-900">{product.quantity}</span>. It cannot be
+                        changed here; use Increase Stock instead.
+                    </p>
+                </div>
+            )}
 
             <div className="flex justify-end gap-3 pt-2">
                 <button type="button" className={secondaryButton} onClick={onClose} disabled={submitting}>
@@ -199,7 +344,10 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
                             Saving...
                         </>
                     ) : (
-                        "Add product"
+                        <>
+                            <Check className="h-4 w-4" />
+                            {isEdit ? "Save changes" : "Add product"}
+                        </>
                     )}
                 </button>
             </div>
@@ -210,15 +358,43 @@ function ProductForm({ categoryId, onClose, onCreated }: ProductFormProps) {
 type ProductFormModalProps = {
     open: boolean;
     categoryId: number;
+    categoryName?: string;
+    /** When set, the form edits this product; otherwise it creates a new one. */
+    product?: Product | null;
     onClose: () => void;
-    onCreated: (product: Product) => void;
+    onSaved: (product: Product, mode: "created" | "updated") => void;
 };
 
-// The form is only mounted while the modal is open, so it starts empty every time.
-export default function ProductFormModal({ open, categoryId, onClose, onCreated }: ProductFormModalProps) {
+export default function ProductFormModal({
+    open,
+    categoryId,
+    categoryName,
+    product = null,
+    onClose,
+    onSaved,
+}: ProductFormModalProps) {
+    const isEdit = product !== null;
+
     return (
-        <Modal open={open} title="Add product" onClose={onClose}>
-            <ProductForm categoryId={categoryId} onClose={onClose} onCreated={onCreated} />
+        <Modal
+            open={open}
+            title={isEdit ? "Edit product" : "Add product"}
+            description={
+                isEdit
+                    ? "Update the name, category, price or Threshold."
+                    : "Create a product with its price and minimum quantity."
+            }
+            icon={isEdit ? Pencil : Package}
+            onClose={onClose}
+        >
+            <ProductForm
+                key={product?.id ?? "new"}
+                categoryId={categoryId}
+                categoryName={categoryName}
+                product={product}
+                onClose={onClose}
+                onSaved={onSaved}
+            />
         </Modal>
     );
 }
