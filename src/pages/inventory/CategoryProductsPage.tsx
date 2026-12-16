@@ -9,6 +9,8 @@ import {
     Package,
     Pencil,
     Plus,
+    Power,
+    PowerOff,
     RefreshCw,
     Search,
     SearchX,
@@ -23,6 +25,7 @@ import StatusPanel from "../../components/common/StatusPanel";
 import { primaryButton, secondaryButton } from "../../components/common/buttonStyles";
 import { glassPanel } from "../../components/common/glassStyles";
 import ProductFormModal from "../../components/products/ProductFormModal";
+import ProductStatusDialog from "../../components/products/ProductStatusDialog";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { PATHS } from "../../routes/paths";
 import { PERMISSIONS } from "../../routes/permissions";
@@ -35,11 +38,14 @@ type LoadResult =
     | { key: string; products: Product[]; error: null }
     | { key: string; products: null; error: string };
 
+type Notice = { message: string; showInactiveAction?: boolean };
+
 function CategoryProducts({ categoryId }: { categoryId: number }) {
     const location = useLocation();
     const categoryName = (location.state as { categoryName?: string } | null)?.categoryName;
     const { hasPermission } = useAuth();
     const canEdit = hasPermission(PERMISSIONS.productEdit);
+    const canToggle = hasPermission(PERMISSIONS.productToggleActive);
 
     const [search, setSearch] = useState("");
     const [includeInactive, setIncludeInactive] = useState(false);
@@ -47,7 +53,8 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
     const [result, setResult] = useState<LoadResult | null>(null);
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<Product | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [statusTarget, setStatusTarget] = useState<Product | null>(null);
+    const [notice, setNotice] = useState<Notice | null>(null);
     const [highlightId, setHighlightId] = useState<number | null>(null);
 
     const appliedSearch = useDebouncedValue(search, 300).trim();
@@ -82,27 +89,63 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
     const isFetching = current === null;
     const showLoading = isFetching && lastProducts === null;
     const hasSearch = appliedSearch !== "";
+    const showActions = canEdit || canToggle;
 
     const closeForm = () => {
         setFormOpen(false);
         setEditing(null);
     };
 
+    const highlight = (id: number) => {
+        setHighlightId(id);
+        window.setTimeout(() => setHighlightId(null), 4000);
+    };
+
     const handleSaved = (product: Product, mode: "created" | "updated") => {
         closeForm();
-        setHighlightId(product.id);
+        highlight(product.id);
 
         if (mode === "created") {
             setSearch("");
-            setNotice(`${product.name} was added to this category.`);
+            setNotice({ message: `${product.name} was added to this category.` });
         } else if (product.categoryId !== categoryId) {
-            setNotice(`${product.name} was moved to another category.`);
+            setNotice({ message: `${product.name} was moved to another category.` });
         } else {
-            setNotice(`${product.name} was updated.`);
+            setNotice({ message: `${product.name} was updated.` });
         }
 
         setReloadKey((key) => key + 1);
-        window.setTimeout(() => setHighlightId(null), 4000);
+    };
+
+    const handleStatusChanged = (product: Product) => {
+        setStatusTarget(null);
+
+        setResult((previous): LoadResult | null => {
+            if (!previous || previous.products === null) return previous;
+
+            const updated = previous.products
+                .map((item) => (item.id === product.id ? product : item))
+                .filter((item) => includeInactive || item.isActive);
+
+            return {
+                key: previous.key,
+                products: updated,
+                error: null,
+            };
+        });
+
+        if (product.isActive) {
+            setNotice({ message: `${product.name} is active again and can be sold.` });
+            highlight(product.id);
+        } else if (includeInactive) {
+            setNotice({ message: `${product.name} was deactivated and can no longer be sold.` });
+            highlight(product.id);
+        } else {
+            setNotice({
+                message: `${product.name} was deactivated and can no longer be sold.`,
+                showInactiveAction: true,
+            });
+        }
     };
 
     const addButton = (
@@ -169,10 +212,22 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
             {notice && (
                 <div
                     role="status"
-                    className="flex items-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-700 backdrop-blur"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-700 backdrop-blur"
                 >
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    {notice}
+                    <span>{notice.message}</span>
+                    {notice.showInactiveAction && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIncludeInactive(true);
+                                setNotice(null);
+                            }}
+                            className="font-medium underline underline-offset-2 hover:text-emerald-900"
+                        >
+                            Show inactive products
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -263,7 +318,7 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                                     <th className="px-5 py-3.5 text-right">Quantity</th>
                                     <th className="px-5 py-3.5 text-right">Threshold</th>
                                     <th className="px-5 py-3.5">Status</th>
-                                    {canEdit && <th className="px-5 py-3.5 text-right">Actions</th>}
+                                    {showActions && <th className="px-5 py-3.5 text-right">Actions</th>}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-200/50">
@@ -332,17 +387,40 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                                                     {product.isActive ? "Active" : "Inactive"}
                                                 </span>
                                             </td>
-                                            {canEdit && (
+                                            {showActions && (
                                                 <td className="px-5 py-3.5 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setEditing(product)}
-                                                        aria-label={`Edit ${product.name}`}
-                                                        title="Edit"
-                                                        className="rounded-xl p-2 text-gray-400 transition hover:bg-white hover:text-primary-600 hover:shadow-sm"
-                                                    >
-                                                        <Pencil className="h-4 w-4" />
-                                                    </button>
+                                                    <div className="inline-flex items-center gap-1">
+                                                        {canEdit && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setEditing(product)}
+                                                                aria-label={`Edit ${product.name}`}
+                                                                title="Edit"
+                                                                className="rounded-xl p-2 text-gray-400 transition hover:bg-white hover:text-primary-600 hover:shadow-sm"
+                                                            >
+                                                                <Pencil className="h-4 w-4" />
+                                                            </button>
+                                                        )}
+                                                        {canToggle && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setStatusTarget(product)}
+                                                                aria-label={`${product.isActive ? "Deactivate" : "Activate"} ${product.name}`}
+                                                                title={product.isActive ? "Deactivate" : "Activate"}
+                                                                className={`rounded-xl p-2 text-gray-400 transition hover:bg-white hover:shadow-sm ${
+                                                                    product.isActive
+                                                                        ? "hover:text-red-600"
+                                                                        : "hover:text-emerald-600"
+                                                                }`}
+                                                            >
+                                                                {product.isActive ? (
+                                                                    <PowerOff className="h-4 w-4" />
+                                                                ) : (
+                                                                    <Power className="h-4 w-4" />
+                                                                )}
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             )}
                                         </tr>
@@ -361,6 +439,12 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                 product={editing}
                 onClose={closeForm}
                 onSaved={handleSaved}
+            />
+
+            <ProductStatusDialog
+                product={statusTarget}
+                onClose={() => setStatusTarget(null)}
+                onChanged={handleStatusChanged}
             />
         </div>
     );

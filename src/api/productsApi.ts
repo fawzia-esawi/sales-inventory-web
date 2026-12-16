@@ -31,4 +31,7 @@ export const productsApi = {
 
     update: (id: number, request: UpdateProductRequest) =>
         apiClient.put<Product>(`/api/products/${id}`, request),
+
+    setStatus: (id: number, isActive: boolean) =>
+        apiClient.patch<Product>(`/api/products/${id}/status`, { isActive }),
 };
