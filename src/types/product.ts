@@ -34,3 +34,11 @@ export type CategoryOption = {
     id: number;
     name: string;
 };
+export type ProductAvailability = {
+    productId: number;
+    name: string;
+    unitPrice: number;
+    totalPrice: number;
+    requestedQuantity: number;
+    availableQuantity: number;
+};
