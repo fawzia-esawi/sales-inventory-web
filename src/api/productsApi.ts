@@ -2,6 +2,7 @@ import { apiClient } from "./client";
 import type {
     CreateProductRequest,
     Product,
+    ProductAvailability,
     ProductFilters,
     UpdateProductRequest,
 } from "../types/product";
@@ -34,4 +35,7 @@ export const productsApi = {
 
     setStatus: (id: number, isActive: boolean) =>
         apiClient.patch<Product>(`/api/products/${id}/status`, { isActive }),
+
+    checkAvailability: (id: number, quantity: number) =>
+        apiClient.get<ProductAvailability>(`/api/products/${id}/availability?quantity=${quantity}`),
 };
