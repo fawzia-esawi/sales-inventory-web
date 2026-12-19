@@ -7,6 +7,7 @@ import {
     Layers,
     LoaderCircle,
     Package,
+    PackagePlus,
     Pencil,
     Plus,
     Power,
@@ -24,12 +25,13 @@ import Loading from "../../components/common/Loading";
 import StatusPanel from "../../components/common/StatusPanel";
 import { primaryButton, secondaryButton } from "../../components/common/buttonStyles";
 import { glassPanel } from "../../components/common/glassStyles";
+import IncreaseStockModal from "../../components/products/IncreaseStockModal";
 import ProductFormModal from "../../components/products/ProductFormModal";
 import ProductStatusDialog from "../../components/products/ProductStatusDialog";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { PATHS } from "../../routes/paths";
 import { PERMISSIONS } from "../../routes/permissions";
-import type { Product } from "../../types/product";
+import type { Product, StockIncreaseResult } from "../../types/product";
 
 const formatMoney = (value: number) =>
     value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -40,12 +42,41 @@ type LoadResult =
 
 type Notice = { message: string; showInactiveAction?: boolean };
 
+function LevelBar({ product }: { product: Product }) {
+    const { quantity, threshold, isActive } = product;
+
+    const percent =
+        threshold > 0
+            ? Math.min(100, Math.round((quantity / (threshold * 2)) * 100))
+            : quantity > 0
+              ? 100
+              : 0;
+
+    const color = !isActive
+        ? "bg-gray-300"
+        : quantity <= 0
+          ? "bg-red-400"
+          : quantity < threshold
+            ? "bg-amber-500"
+            : "bg-emerald-500";
+
+    return (
+        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gray-200/70">
+            <div
+                className={`h-full rounded-full transition-all duration-500 ${color}`}
+                style={{ width: `${Math.max(percent, quantity > 0 ? 6 : 0)}%` }}
+            />
+        </div>
+    );
+}
+
 function CategoryProducts({ categoryId }: { categoryId: number }) {
     const location = useLocation();
     const categoryName = (location.state as { categoryName?: string } | null)?.categoryName;
     const { hasPermission } = useAuth();
     const canEdit = hasPermission(PERMISSIONS.productEdit);
     const canToggle = hasPermission(PERMISSIONS.productToggleActive);
+    const canAdjust = hasPermission(PERMISSIONS.stockAdjust);
 
     const [search, setSearch] = useState("");
     const [includeInactive, setIncludeInactive] = useState(false);
@@ -54,6 +85,7 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<Product | null>(null);
     const [statusTarget, setStatusTarget] = useState<Product | null>(null);
+    const [stockTarget, setStockTarget] = useState<Product | null>(null);
     const [notice, setNotice] = useState<Notice | null>(null);
     const [highlightId, setHighlightId] = useState<number | null>(null);
 
@@ -89,7 +121,7 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
     const isFetching = current === null;
     const showLoading = isFetching && lastProducts === null;
     const hasSearch = appliedSearch !== "";
-    const showActions = canEdit || canToggle;
+    const showActions = canEdit || canToggle || canAdjust;
 
     const closeForm = () => {
         setFormOpen(false);
@@ -120,18 +152,14 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
     const handleStatusChanged = (product: Product) => {
         setStatusTarget(null);
 
-        setResult((previous): LoadResult | null => {
+        setResult((previous) => {
             if (!previous || previous.products === null) return previous;
 
             const updated = previous.products
                 .map((item) => (item.id === product.id ? product : item))
                 .filter((item) => includeInactive || item.isActive);
 
-            return {
-                key: previous.key,
-                products: updated,
-                error: null,
-            };
+            return { key: previous.key, products: updated, error: null };
         });
 
         if (product.isActive) {
@@ -146,6 +174,25 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                 showInactiveAction: true,
             });
         }
+    };
+
+    const handleStockIncreased = (stock: StockIncreaseResult) => {
+        setStockTarget(null);
+
+        setResult((previous) => {
+            if (!previous || previous.products === null) return previous;
+
+            const updated = previous.products.map((item) =>
+                item.id === stock.productId ? { ...item, quantity: stock.newQuantity } : item,
+            );
+
+            return { key: previous.key, products: updated, error: null };
+        });
+
+        setNotice({
+            message: `${stock.addedQuantity} added to ${stock.name}. Quantity is now ${stock.newQuantity}.`,
+        });
+        highlight(stock.productId);
     };
 
     const addButton = (
@@ -355,18 +402,23 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                                             <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">
                                                 {formatMoney(product.price)}
                                             </td>
-                                            <td className="px-5 py-3.5 text-right tabular-nums">
-                                                {isLow ? (
-                                                    <span
-                                                        title="Below the Threshold"
-                                                        className="inline-flex items-center gap-1.5 font-medium text-amber-600"
-                                                    >
-                                                        <AlertCircle className="h-3.5 w-3.5" />
-                                                        {product.quantity}
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-gray-700">{product.quantity}</span>
-                                                )}
+                                            <td className="px-5 py-3.5">
+                                                <div className="flex flex-col items-end gap-1.5">
+                                                    {isLow ? (
+                                                        <span
+                                                            title="Below the Threshold"
+                                                            className="inline-flex items-center gap-1.5 font-medium tabular-nums text-amber-600"
+                                                        >
+                                                            <AlertCircle className="h-3.5 w-3.5" />
+                                                            {product.quantity}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="tabular-nums text-gray-700">
+                                                            {product.quantity}
+                                                        </span>
+                                                    )}
+                                                    <LevelBar product={product} />
+                                                </div>
                                             </td>
                                             <td className="px-5 py-3.5 text-right tabular-nums text-gray-500">
                                                 {product.threshold}
@@ -390,6 +442,17 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                                             {showActions && (
                                                 <td className="px-5 py-3.5 text-right">
                                                     <div className="inline-flex items-center gap-1">
+                                                        {canAdjust && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setStockTarget(product)}
+                                                                aria-label={`Add stock to ${product.name}`}
+                                                                title="Add stock"
+                                                                className="rounded-xl p-2 text-gray-400 transition hover:bg-white hover:text-primary-600 hover:shadow-sm"
+                                                            >
+                                                                <PackagePlus className="h-4 w-4" />
+                                                            </button>
+                                                        )}
                                                         {canEdit && (
                                                             <button
                                                                 type="button"
@@ -445,6 +508,12 @@ function CategoryProducts({ categoryId }: { categoryId: number }) {
                 product={statusTarget}
                 onClose={() => setStatusTarget(null)}
                 onChanged={handleStatusChanged}
+            />
+
+            <IncreaseStockModal
+                product={stockTarget}
+                onClose={() => setStockTarget(null)}
+                onIncreased={handleStockIncreased}
             />
         </div>
     );

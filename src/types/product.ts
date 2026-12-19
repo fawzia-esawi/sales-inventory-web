@@ -42,3 +42,11 @@ export type ProductAvailability = {
     requestedQuantity: number;
     availableQuantity: number;
 };
+export type StockIncreaseResult = {
+    movementId: number;
+    productId: number;
+    name: string;
+    previousQuantity: number;
+    addedQuantity: number;
+    newQuantity: number;
+};

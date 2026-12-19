@@ -4,6 +4,7 @@ import type {
     Product,
     ProductAvailability,
     ProductFilters,
+    StockIncreaseResult,
     UpdateProductRequest,
 } from "../types/product";
 
@@ -38,4 +39,7 @@ export const productsApi = {
 
     checkAvailability: (id: number, quantity: number) =>
         apiClient.get<ProductAvailability>(`/api/products/${id}/availability?quantity=${quantity}`),
+
+    increaseStock: (id: number, quantity: number) =>
+        apiClient.post<StockIncreaseResult>(`/api/products/${id}/stock`, { quantity }),
 };
