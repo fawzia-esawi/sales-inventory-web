@@ -10,6 +10,7 @@ import RequireAuth from './routes/RequireAuth'
 import RequirePermission from './routes/RequirePermission'
 import { PATHS } from './routes/paths'
 import { ROUTE_ACCESS } from './routes/routeAccess'
+import CategoryProductsPage from './pages/inventory/CategoryProductsPage'
 
 const Placeholder = ({ title }: { title: string }) => (
     <div>
@@ -53,8 +54,7 @@ export default function App() {
 
                             <Route element={<RequirePermission {...ROUTE_ACCESS.categories} />}>
                                 <Route path={PATHS.categories} element={<Placeholder title="Categories & Products" />} />
-                                <Route path={PATHS.categoryProducts} element={<Placeholder title="Category Products" />} />
-                            </Route>
+                                <Route path={PATHS.categoryProducts} element={<CategoryProductsPage />} />                            </Route>
 
                             <Route element={<RequirePermission {...ROUTE_ACCESS.shiftsLog} />}>
                                 <Route path={PATHS.shiftsLog} element={<Placeholder title="Shifts Log" />} />
