@@ -22,3 +22,15 @@ export type ProductFilters = {
     search?: string;
     includeInactive?: boolean;
 };
+
+export type UpdateProductRequest = {
+    name: string;
+    categoryId: number;
+    price: number;
+    threshold: number;
+};
+
+export type CategoryOption = {
+    id: number;
+    name: string;
+};

@@ -1,5 +1,10 @@
 import { apiClient } from "./client";
-import type { CreateProductRequest, Product, ProductFilters } from "../types/product";
+import type {
+    CreateProductRequest,
+    Product,
+    ProductFilters,
+    UpdateProductRequest,
+} from "../types/product";
 
 export const productsApi = {
     list: (filters: ProductFilters) => {
@@ -23,4 +28,7 @@ export const productsApi = {
 
     create: (request: CreateProductRequest) =>
         apiClient.post<Product>("/api/products", request),
+
+    update: (id: number, request: UpdateProductRequest) =>
+        apiClient.put<Product>(`/api/products/${id}`, request),
 };
