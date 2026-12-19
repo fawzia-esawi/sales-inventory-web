@@ -1,9 +1,25 @@
 import { apiClient } from "./client";
-import type { CreateProductRequest, Product } from "../types/product";
+import type { CreateProductRequest, Product, ProductFilters } from "../types/product";
 
 export const productsApi = {
-    listByCategory: (categoryId: number) =>
-        apiClient.get<Product[]>(`/api/products?categoryId=${categoryId}`),
+    list: (filters: ProductFilters) => {
+        const params = new URLSearchParams();
+
+        if (filters.categoryId !== undefined) {
+            params.set("categoryId", String(filters.categoryId));
+        }
+
+        const search = filters.search?.trim();
+        if (search) {
+            params.set("search", search);
+        }
+
+        if (filters.includeInactive) {
+            params.set("includeInactive", "true");
+        }
+
+        return apiClient.get<Product[]>(`/api/products?${params.toString()}`);
+    },
 
     create: (request: CreateProductRequest) =>
         apiClient.post<Product>("/api/products", request),

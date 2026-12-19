@@ -16,3 +16,9 @@ export type CreateProductRequest = {
     quantity: number;
     threshold: number;
 };
+
+export type ProductFilters = {
+    categoryId?: number;
+    search?: string;
+    includeInactive?: boolean;
+};
